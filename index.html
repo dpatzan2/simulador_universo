@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Universo 3D</title>
+    <style>
+      /* Crítico: evita el destello de contenido sin estilos mientras carga el JS */
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+      #hud-title, #info-card { visibility: hidden; }
+      #loader { position: fixed; inset: 0; background: #000; }
+    </style>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="loader">
+      <div class="loader-inner">
+        <div class="loader-ring"></div>
+        <p>Generando universo…</p>
+      </div>
+    </div>
+
+    <header id="hud-title">
+      <h1>UNIVERSO</h1>
+      <p>clic en un planeta para enfocarlo · arrastra para orbitar · rueda para acercar</p>
+    </header>
+
+    <aside id="info-card" class="hidden">
+      <button id="info-close" aria-label="Cerrar">✕</button>
+      <h2 id="info-name">—</h2>
+      <p id="info-type" class="info-type">—</p>
+      <ul>
+        <li><span id="info-l1">Radio</span><strong id="info-v1">—</strong></li>
+        <li><span id="info-l2">Distancia al sol</span><strong id="info-v2">—</strong></li>
+        <li><span id="info-l3">Periodo orbital</span><strong id="info-v3">—</strong></li>
+        <li><span id="info-l4">Lunas</span><strong id="info-v4">—</strong></li>
+      </ul>
+    </aside>
+
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
