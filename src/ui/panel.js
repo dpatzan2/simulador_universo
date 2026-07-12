@@ -28,6 +28,14 @@ export function buildPanel(app) {
   fSim.add(s, 'showComet').name('Cometa').onChange((v) => app.comet.setVisible(v));
   fSim.add(s, 'showNebulae').name('Nebulosas').onChange((v) => app.nebulae.setVisible(v));
 
+  // ---------- Civilizaciones ----------
+  const fCiv = gui.addFolder('⚘ Civilizaciones');
+  fCiv.add(s, 'civsEnabled').name('Activar civilizaciones').onChange((v) => {
+    if (!v) app.civs.reset();
+  });
+  fCiv.add(s, 'historySpeed', 0, 300, 5).name('Años por segundo');
+  fCiv.add(s, 'lifeChance', 0, 10, 0.5).name('Prob. de vida (‰/año)');
+
   // ---------- Efectos ----------
   const fFx = gui.addFolder('✦ Efectos visuales');
   fFx.add(s, 'bloomStrength', 0, 3, 0.05).name('Bloom · intensidad').onChange((v) => (app.bloomPass.strength = v));

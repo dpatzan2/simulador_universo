@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { createPlanetTexture, createCloudTexture, createRingTexture } from '../utils/textures.js';
+import { createPlanetTexture, createCloudTexture, createRingTexture, createCityLightsTexture } from '../utils/textures.js';
 import { mulberry32 } from '../utils/noise.js';
 
 const ATMO_VERT = /* glsl */ `
@@ -22,6 +22,32 @@ varying vec3 vView;
 void main() {
   float rim = pow(1.0 - max(dot(vNormal, vView), 0.0), 3.0);
   gl_FragColor = vec4(uColor, rim * uIntensity);
+}
+`;
+
+const LIGHTS_VERT = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vWorldNormal;
+varying vec3 vWorldPos;
+void main() {
+  vUv = uv;
+  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+// La estrella está en el origen del mundo: el lado nocturno mira lejos de él.
+const LIGHTS_FRAG = /* glsl */ `
+uniform sampler2D uMap;
+varying vec2 vUv;
+varying vec3 vWorldNormal;
+varying vec3 vWorldPos;
+void main() {
+  float night = smoothstep(0.15, -0.15, dot(normalize(vWorldNormal), normalize(-vWorldPos)));
+  vec4 c = texture2D(uMap, vUv);
+  gl_FragColor = vec4(c.rgb * 1.8, c.a) * night;
 }
 `;
 
@@ -60,6 +86,8 @@ export class Planet {
 
     this.id = ++uid;
     this.angle = this.config.phase;
+    this.civ = null;
+    this.civLevel = 0;
 
     // orbitGroup (inclinación) > group (posición orbital) > tiltGroup > mesh
     this.orbitGroup = new THREE.Group();
@@ -201,6 +229,66 @@ export class Planet {
     this.group.add(this.moonGroup);
   }
 
+  /** 0 = nada, 1 = luces de ciudad (era industrial), 2 = luces + satélites (era espacial). */
+  setCivLevel(level) {
+    this.civLevel = level;
+    const wantLights = level >= 1;
+    const wantSats = level >= 2;
+
+    if (wantLights && !this.cityLights) {
+      this.cityLights = new THREE.Mesh(
+        new THREE.SphereGeometry(1.004, 48, 48),
+        new THREE.ShaderMaterial({
+          uniforms: { uMap: { value: createCityLightsTexture(this.config) } },
+          vertexShader: LIGHTS_VERT,
+          fragmentShader: LIGHTS_FRAG,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      this.mesh.add(this.cityLights); // hereda rotación y escala del planeta
+    } else if (!wantLights && this.cityLights) {
+      this.cityLights.removeFromParent();
+      this.cityLights.geometry.dispose();
+      this.cityLights.material.uniforms.uMap.value.dispose();
+      this.cityLights.material.dispose();
+      this.cityLights = null;
+    }
+
+    if (wantSats && !this.sats) {
+      const rand = mulberry32(this.config.seed + 501);
+      const n = 50;
+      const pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const a = rand() * Math.PI * 2;
+        const r = this.config.radius * (1.25 + rand() * 0.3);
+        pos[i * 3] = Math.cos(a) * r;
+        pos[i * 3 + 1] = (rand() - 0.5) * r * 0.5;
+        pos[i * 3 + 2] = Math.sin(a) * r;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.sats = new THREE.Points(
+        geo,
+        new THREE.PointsMaterial({
+          color: 0xbfd8ff,
+          size: Math.max(0.06, this.config.radius * 0.05),
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      this.tiltGroup.add(this.sats);
+    } else if (!wantSats && this.sats) {
+      this.sats.removeFromParent();
+      this.sats.geometry.dispose();
+      this.sats.material.dispose();
+      this.sats = null;
+    }
+  }
+
   buildOrbitLine() {
     const c = this.config;
     const a = c.distance;
@@ -244,6 +332,8 @@ export class Planet {
 
   /** Reconstruye malla + texturas (cambio de tipo, color, anillos…). */
   rebuild() {
+    const civLevel = this.civLevel;
+    this.setCivLevel(0);
     this.tiltGroup.clear();
     this.disposeMeshes();
     this.clouds = null;
@@ -252,6 +342,7 @@ export class Planet {
     this.buildMesh();
     this.mesh.scale.setScalar(this.config.radius);
     this.updateLabelOffset();
+    if (civLevel) this.setCivLevel(civLevel);
   }
 
   setRadius(r) {
@@ -260,6 +351,12 @@ export class Planet {
     if (this.clouds) this.clouds.scale.setScalar(r);
     if (this.atmo) this.atmo.scale.setScalar(r);
     if (this.rings) this.rings.scale.setScalar(r);
+    if (this.sats) {
+      // los satélites tienen posiciones absolutas: regenerarlos al nuevo radio
+      const civLevel = this.civLevel;
+      this.setCivLevel(0);
+      this.setCivLevel(civLevel);
+    }
     this.updateLabelOffset();
   }
 
@@ -279,6 +376,7 @@ export class Planet {
 
     this.mesh.rotation.y += c.rotationSpeed * dt;
     if (this.clouds) this.clouds.rotation.y += c.rotationSpeed * dt * 1.35;
+    if (this.sats) this.sats.rotation.y += dt * 0.5;
 
     for (const m of this.moons) {
       const o = m.userData.orbit;
@@ -312,6 +410,7 @@ export class Planet {
   }
 
   dispose() {
+    this.setCivLevel(0);
     this.disposeMeshes();
     this.orbitLine?.geometry.dispose();
     this.label?.element.remove();

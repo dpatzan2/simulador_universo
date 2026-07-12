@@ -116,6 +116,57 @@ export function createPlanetTexture({ type = 'rocky', color = '#b08a5a', seed = 
   return canvasTexture(canvas);
 }
 
+/**
+ * Luces de ciudad nocturnas de una civilización. En planetas "earth" usa el
+ * mismo ruido/semilla que la superficie para que las luces caigan en tierra
+ * firme; en otros tipos, cúpulas coloniales dispersas.
+ */
+export function createCityLightsTexture({ type = 'rocky', seed = 1 }, w = 512, h = 256) {
+  const { fbm } = makeNoise3D(seed);
+  const { fbm: cityFbm } = makeNoise3D(seed + 4242);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const data = img.data;
+  const isEarth = type === 'earth';
+
+  for (let y = 0; y < h; y++) {
+    const v = y / h;
+    const lat = Math.abs(v - 0.5) * 2;
+    for (let x = 0; x < w; x++) {
+      const u = x / w;
+      const nx = Math.cos(u * TAU) * 1.6;
+      const nz = Math.sin(u * TAU) * 1.6;
+      const ny = v * 3.2;
+
+      let land = lat < 0.85;
+      if (land && isEarth) {
+        const hgt = fbm(nx, ny, nz, 6); // mismo muestreo que createPlanetTexture
+        land = hgt >= 0.5 && hgt < 0.75;
+      }
+
+      let a = 0;
+      if (land) {
+        const clusters = cityFbm(nx * 3.5, ny * 3.5, nz * 3.5, 4);
+        const detail = cityFbm(nx * 12 + 31, ny * 12, nz * 12, 3);
+        const thr = isEarth ? 0.52 : 0.58; // colonias: más dispersas
+        a = clamp01((clusters - thr) * 5) * clamp01((detail - 0.4) * 2.5);
+      }
+
+      const i = (y * w + x) * 4;
+      data[i] = 255;
+      data[i + 1] = 214;
+      data[i + 2] = 140;
+      data[i + 3] = a * 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return canvasTexture(canvas);
+}
+
 /** Nubes blancas semitransparentes para planetas tipo "earth". */
 export function createCloudTexture(seed = 1, w = 512, h = 256) {
   const { fbm } = makeNoise3D(seed + 777);

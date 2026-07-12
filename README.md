@@ -18,6 +18,7 @@ Abre `http://localhost:5173`.
 - **Entorno espacial**: 12 000+ estrellas con parpadeo, nebulosas de colores, cinturón de 1 400 asteroides instanciados y un cometa con cola de partículas que acelera en el perihelio (2ª ley de Kepler).
 - **Animaciones**: órbitas elípticas con excentricidad e inclinación, rotación axial, modo cinemático que recorre los planetas automáticamente.
 - **Interacción**: clic en un planeta para enfocarlo y seguirlo con la cámara; tarjeta con sus datos; arrastra para orbitar, rueda para acercar.
+- **Civilizaciones procedurales**: los planetas habitables pueden generar vida inteligente que evoluciona en vivo por 11 eras (del fuego a la interplanetaria) con nombre, idioma, gobierno, religión, población y eventos aleatorios (guerras, pandemias, colapsos, edades de oro). Enciclopedia y línea temporal en la tarjeta del planeta, feed de eventos en pantalla, luces de ciudad nocturnas desde la era industrial, satélites y colonización de otros planetas desde la era espacial, y contacto/guerra entre civilizaciones. Autochequeo: `node src/civs/selfcheck.js`.
 
 ## Sistemas estelares incluidos
 
@@ -52,6 +53,12 @@ src/
 │   ├── Nebula.js        # Nebulosas de fondo
 │   ├── AsteroidBelt.js  # Cinturón instanciado
 │   └── Comet.js         # Cometa con cola de partículas
+├── civs/
+│   ├── Civilization.js  # Estado y tick anual de una civilización
+│   ├── CivManager.js    # Nacimientos, colonización, contacto entre civs
+│   ├── events.js        # Eras, gobiernos y tabla de eventos aleatorios
+│   ├── names.js         # Generador silábico de nombres
+│   └── selfcheck.js     # Autochequeo headless (node)
 ├── utils/
 │   ├── noise.js         # Ruido de valor 3D + fBm + ridged
 │   └── textures.js      # Generación procedural de texturas en canvas

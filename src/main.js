@@ -16,6 +16,8 @@ import { MilkyWay } from './universe/MilkyWay.js';
 import { WonderManager } from './universe/Wonders.js';
 import { PRESETS, randomPlanetConfig } from './data/presets.js';
 import { buildPanel } from './ui/panel.js';
+import { CivManager } from './civs/CivManager.js';
+import { ERAS } from './civs/events.js';
 
 // ============================================================
 //  Escena base
@@ -87,6 +89,9 @@ const settings = {
   sunHot: '#fff3c4',
   sunCool: '#ff5a00',
   lightIntensity: 400,
+  civsEnabled: true,
+  historySpeed: 40, // años simulados por segundo (a velocidad de tiempo 1)
+  lifeChance: 2.5, // ‰ anual de que surja vida en un planeta habitable
 };
 
 // ============================================================
@@ -214,6 +219,7 @@ app.addPlanet = () => {
 app.removePlanet = (planet) => {
   const i = app.planets.indexOf(planet);
   if (i === -1) return;
+  civs.onPlanetRemoved(planet);
   if (app.focused === planet) app.focusPlanet(null);
   planet.dispose();
   app.planets.splice(i, 1);
@@ -242,6 +248,8 @@ app.applyPreset = (name) => {
   app.starInfo = preset.star;
   sunLabelDiv.textContent = preset.star.name;
   for (const cfg of preset.planets) createPlanet(structuredClone(cfg));
+  civs.reset();
+  feedEl.innerHTML = '';
   applyScale();
   panel.refreshSelectors();
   panel.selectPlanet(app.planets[0] ?? null);
@@ -328,6 +336,7 @@ app.visitWonder = (name) => {
   document.getElementById('info-name').textContent = name;
   document.getElementById('info-type').textContent = meta.info.type;
   setInfoRows(meta.info.rows);
+  renderCivBlock(null);
   infoCard.classList.remove('hidden');
 };
 
@@ -406,6 +415,7 @@ function showInfo(planet) {
     ['Periodo orbital', `${period} días`],
     ['Lunas', c.moons],
   ]);
+  renderCivBlock(planet);
   infoCard.classList.remove('hidden');
 }
 
@@ -420,6 +430,7 @@ function showStarInfo() {
     ['Edad', star.age],
     ['Planetas', app.planets.length],
   ]);
+  renderCivBlock(null);
   infoCard.classList.remove('hidden');
 }
 
@@ -431,6 +442,79 @@ app.focusStar = () => {
 function hideInfo() {
   infoCard.classList.add('hidden');
 }
+
+// ============================================================
+//  Civilizaciones: ficha, línea temporal y feed de eventos
+// ============================================================
+const civBlock = document.getElementById('civ-block');
+const feedEl = document.getElementById('event-feed');
+const yearEl = document.getElementById('hud-year');
+const fmtPop = new Intl.NumberFormat('es', { notation: 'compact', maximumFractionDigits: 1 });
+
+// Los nombres de planeta los edita el usuario: escapar antes de insertar HTML
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function renderCivBlock(planet) {
+  const civ = planet?.civ;
+  if (!civ || !settings.civsEnabled) {
+    civBlock.classList.add('hidden');
+    civBlock.innerHTML = '';
+    return;
+  }
+  const isColony = civ.planet !== planet;
+  const rows = [
+    ['Fundada', `Año ${civ.birthYear.toLocaleString('es')}`],
+    ['Especie dominante', civ.name],
+    ['Idioma', civ.language],
+    ['Nivel tecnológico', `${civ.era}/10 · Era ${ERAS[civ.era].name}`],
+    ['Gobierno', civ.government],
+    ['Religión', civ.religion],
+    ['Capital', civ.capital],
+    ['Población', fmtPop.format(Math.round(civ.population))],
+    ['Esperanza de vida', `${civ.lifeExpectancy} años`],
+    ['Nivel militar', `${civ.military.toFixed(1)}/10`],
+    ['Economía', civ.economyLabel],
+    ['Exportaciones', civ.resources.join(', ')],
+    ['Conflictos', civ.conflicts.at(-1) ?? '—'],
+    ['Colonias', civ.colonyNames.length ? civ.colonyNames.join(', ') : '—'],
+  ]
+    .map(([l, v]) => `<li><span>${l}</span><strong>${esc(v)}</strong></li>`)
+    .join('');
+
+  const timeline = civ.history
+    .slice(-60)
+    .reverse()
+    .map((e) => `<div class="tl-item"><span>Año ${e.year.toLocaleString('es')}</span>${e.icon} ${esc(e.text)}</div>`)
+    .join('');
+
+  const title = isColony ? `Colonia de los ${civ.name}` : `Civilización · los ${civ.name}`;
+  const scroll = document.getElementById('civ-timeline')?.scrollTop ?? 0;
+  civBlock.innerHTML = `
+    <p class="civ-title">${esc(title)}${civ.alive ? '' : ' · EXTINTA'}</p>
+    <ul>${rows}</ul>
+    <p class="civ-title">Historia</p>
+    <div id="civ-timeline">${timeline}</div>`;
+  document.getElementById('civ-timeline').scrollTop = scroll;
+  civBlock.classList.remove('hidden');
+}
+
+function pushFeed(civ, entry) {
+  const div = document.createElement('div');
+  div.className = 'feed-item';
+  const year = document.createElement('span');
+  year.textContent = `Año ${entry.year.toLocaleString('es')}`;
+  div.appendChild(year);
+  div.appendChild(document.createTextNode(` ${entry.icon} ${entry.text}`));
+  feedEl.prepend(div);
+  while (feedEl.children.length > 5) feedEl.lastChild.remove();
+  setTimeout(() => {
+    div.classList.add('fade');
+    setTimeout(() => div.remove(), 1100);
+  }, 9000);
+}
+
+const civs = new CivManager(app, pushFeed);
+app.civs = civs;
 
 document.getElementById('info-close').addEventListener('click', () => app.resetCamera());
 
@@ -449,6 +533,7 @@ app.screenshot = () => {
 //  Panel de personalización + universo inicial
 // ============================================================
 const panel = buildPanel(app);
+window.app = app; // handle de depuración en consola
 
 app.applyPreset('Sistema Solar');
 
@@ -457,6 +542,8 @@ app.applyPreset('Sistema Solar');
 // ============================================================
 const clock = new THREE.Clock();
 let simT = 0;
+let shownYear = 0;
+let civCardT = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -465,6 +552,20 @@ function animate() {
 
   const simDt = settings.paused ? 0 : dt * settings.timeScale;
   simT += simDt;
+
+  civs.update(simDt);
+  if (settings.civsEnabled && civs.year !== shownYear) {
+    shownYear = civs.year;
+    yearEl.textContent = `Año ${shownYear.toLocaleString('es')}`;
+  } else if (!settings.civsEnabled && shownYear !== 0) {
+    shownYear = 0;
+    yearEl.textContent = '';
+  }
+  // Refrescar (o retirar) la ficha de civilización mientras se observa un planeta
+  if (realT - civCardT > 0.5) {
+    civCardT = realT;
+    if (app.focused && !infoCard.classList.contains('hidden')) renderCivBlock(app.focused);
+  }
 
   starfield.update(realT);
   nebulae.update(realT);
